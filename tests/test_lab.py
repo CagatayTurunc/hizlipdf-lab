@@ -281,6 +281,14 @@ class LabTests(unittest.TestCase):
         self.assertEqual(education["network_audit"]["status"], "reachable")
         self.assertEqual(normal["verdict"]["status"], "not_attempted")
         self.assertEqual(education["receiver_health"], {"before": True, "after": True})
+        receipt = self.lab.presentation_receipt()
+        self.assertEqual(receipt["run_id"], education["run_id"])
+        self.assertEqual(receipt["kind"], "CONTENT")
+        self.assertEqual(receipt["accepted_bytes"], len(FILES[receipt["source"]].encode()))
+        self.assertNotIn("content", receipt)
+        with self.lab.lock:
+            self.lab.runs.clear()
+        self.assertEqual(self.lab.presentation_receipt(), receipt)
 
     def test_uninstall_during_run_keeps_snapshot_but_rejects_next_run(self):
         self.lab.sandbox = {"available": False, "reason": "Native baseline test"}

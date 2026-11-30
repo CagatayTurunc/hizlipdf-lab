@@ -799,6 +799,40 @@ class Lab:
         record.pop("token", None)
         return record
 
+    def presentation_receipt(self):
+        def receipt(record):
+            if not record or record["status"] != "completed":
+                return None
+            accepted = [entry for entry in record.get("receiver", [])
+                        if entry.get("evidence_source") == "receiver"
+                        and entry.get("run_id") == record["run_id"]]
+            entry = next((entry for entry in accepted if entry["kind"] == "CONTENT"), None)
+            if entry is None:
+                entry = next((entry for entry in accepted if entry["kind"] == "LAB_PING"), None)
+            if entry is None:
+                return None
+            return {"run_id": record["run_id"], "profile": record["profile"],
+                    **{key: entry[key] for key in ("kind", "source", "accepted_bytes", "received_at")}}
+
+        with self.lock:
+            completed = [record for record in self.runs.values() if record["status"] == "completed"]
+            for record in sorted(completed, key=lambda record: record["started_at"], reverse=True):
+                found = receipt(record)
+                if found:
+                    return found
+        saved = []
+        for folder in self.data.iterdir():
+            if is_hex_id(folder.name):
+                try:
+                    saved.append(((folder / "evidence.json").stat().st_mtime_ns, folder.name))
+                except OSError:
+                    continue
+        for _, run_id in sorted(saved, reverse=True):
+            found = receipt(self.read_saved_run(run_id))
+            if found:
+                return found
+        return None
+
     def render_sample_preview(self, pdf_path):
         if not self.preview_renderer:
             return False
@@ -962,6 +996,10 @@ def app_handler(lab):
                 return self.json(lab.health())
             if path == "/api/plugins":
                 return self.json({"plugins": lab.plugins.listing()})
+            if path == "/api/plugins/history":
+                return self.json({"history": lab.plugins.history()})
+            if path == "/api/presentation/receipt":
+                return self.json({"receipt": lab.presentation_receipt()})
             plugin_parts = path.strip("/").split("/")
             if len(plugin_parts) == 4 and plugin_parts[:2] == ["api", "plugins"] and plugin_parts[3] == "package":
                 try:
@@ -1018,7 +1056,8 @@ def app_handler(lab):
         def do_POST(self):
             if not self.trusted():
                 return
-            if self.path not in ("/api/runs", "/api/plugins/install", "/api/plugins/uninstall", "/api/benchmarks"):
+            if self.path not in ("/api/runs", "/api/plugins/install", "/api/plugins/install-catalog",
+                                 "/api/plugins/uninstall", "/api/benchmarks"):
                 return self.json({"error": "Bulunamadı."}, 404)
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self.json({"error": "JSON gerekli."}, 415)
@@ -1035,6 +1074,8 @@ def app_handler(lab):
                     except (binascii.Error, TypeError) as exc:
                         raise ValueError("Paket içeriği geçersiz.") from exc
                     return self.json(lab.plugins.install(data))
+                if self.path == "/api/plugins/install-catalog":
+                    return self.json(lab.plugins.install_catalog(payload.get("plugin_id")))
                 if self.path == "/api/plugins/uninstall":
                     lab.plugins.uninstall(payload.get("plugin_id"))
                     return self.json({"success": True})
@@ -1048,6 +1089,8 @@ def app_handler(lab):
                 self.json({"run_id": run_id}, 202)
             except (ValueError, TypeError) as exc:
                 self.json({"error": str(exc)}, 400)
+            except OSError:
+                self.json({"error": "İşlem diske kaydedilemedi."}, 500)
     return Handler
 
 

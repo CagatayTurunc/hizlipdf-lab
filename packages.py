@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import threading
+import time
 import uuid
 import zipfile
 
@@ -71,16 +72,63 @@ class PluginStore:
         return self.folder / (plugin_id + ".zip")
 
     def install(self, data):
+        return self._install(data, "file_upload")
+
+    def install_catalog(self, plugin_id):
+        return self._install(build_package(plugin_id), "catalog")
+
+    def _install(self, data, source):
         info = read_package(data)
+        manifest = info["manifest"]
         with self.lock:
-            target = self.path(info["manifest"]["id"])
-            temporary = self.folder / (uuid.uuid4().hex + ".tmp")
+            target = self.path(manifest["id"])
             try:
-                temporary.write_bytes(data)
-                os.replace(temporary, target)
+                previous = target.read_bytes()
+            except FileNotFoundError:
+                previous = None
+            action = "install" if previous is None else "reinstall" if previous == data else "replace"
+            event_id = uuid.uuid4().hex
+            event = {
+                "id": event_id, "installed_at": time.time(), "action": action, "source": source,
+                "plugin_id": manifest["id"], "name": manifest["name"], "version": manifest["version"],
+                "sha256": info["sha256"],
+            }
+            directory = self.folder / "history"
+            directory.mkdir(exist_ok=True)
+            package_temp = self.folder / (event_id + ".tmp")
+            previous_temp = self.folder / (event_id + ".bak")
+            event_temp = directory / (event_id + ".tmp")
+            try:
+                package_temp.write_bytes(data)
+                if previous is not None:
+                    previous_temp.write_bytes(previous)
+                event_temp.write_text(json.dumps(event, ensure_ascii=False), encoding="utf-8")
+                os.replace(package_temp, target)
+                try:
+                    os.replace(event_temp, directory / (event_id + ".json"))
+                except OSError:
+                    if previous is None:
+                        target.unlink()
+                    else:
+                        os.replace(previous_temp, target)
+                    raise
             finally:
-                temporary.unlink(missing_ok=True)
+                package_temp.unlink(missing_ok=True)
+                previous_temp.unlink(missing_ok=True)
+                event_temp.unlink(missing_ok=True)
         return info
+
+    def history(self):
+        with self.lock:
+            events = []
+            for path in (self.folder / "history").glob("*.json"):
+                try:
+                    event = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(event, dict) and isinstance(event.get("installed_at"), (int, float)):
+                        events.append(event)
+                except (OSError, ValueError):
+                    continue
+            return sorted(events, key=lambda event: event["installed_at"], reverse=True)
 
     def resolve(self, plugin_id):
         with self.lock:

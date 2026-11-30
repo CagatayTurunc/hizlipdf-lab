@@ -17,7 +17,7 @@ function view(name) {
   window.scrollTo(0, 0);
 }
 $('user-tab').onclick = () => view('user');
-$('plugins-tab').onclick = $('manage-plugins').onclick = () => view('plugins');
+$('plugins-tab').onclick = $('manage-plugins').onclick = showPlugins;
 $('observer-tab').onclick = $('reveal-button').onclick = () => view('observer');
 $('benchmark-tab').onclick = () => {
   view('benchmark');
@@ -239,13 +239,33 @@ async function refreshPlugins() {
     card.append(element('p',plugin.variant==='education' ? 'Analiz ve PDF dönüşümü; ek olarak iki sabit sentetik dosyada okuma ve yerel aktarım deneyi.' : 'Belge analizi ve PDF dönüşümü. Görev dışı erişim veya aktarım denemesi yapmaz.'));
     if(plugin.error) card.append(element('p',plugin.error,'error'));
     if(plugin.sha256) card.append(element('code','SHA-256: '+plugin.sha256,'package-hash'));
-    const actions=element('div',undefined,'plugin-actions'); const link=element('a','Paketi indir'); link.href=plugin.download_url; link.className='text-link'; actions.append(link);
-    const button=element('button',plugin.installed ? 'Eklentiyi kaldır' : 'Paketi kur','secondary'); button.disabled=pluginBusy;
-    button.onclick=()=>pluginAction(async()=>{
-      if(plugin.installed) await json('/api/plugins/uninstall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plugin_id:plugin.id})});
-      else { const response=await fetch(plugin.download_url); if(!response.ok) throw Error('Paket indirilemedi.'); await installBlob(new File([await response.blob()],plugin.id+'.zip')); }
-      return plugin.installed ? 'Eklenti kaldırıldı. Mevcut çalışma kopyası etkilenmez.' : 'Paket doğrulandı ve kuruldu. Belge dönüştür ekranından kullanabilirsiniz.';
-    }); actions.append(button); card.append(actions); $('plugin-cards').append(card);
+    const actions = element('div', undefined, 'plugin-actions');
+    const link = element('a', 'Paketi indir', 'text-link');
+    link.href = plugin.download_url;
+    const buttons = element('div', undefined, 'plugin-install-buttons');
+    const install = element('button', plugin.installed ? 'Yeniden kur' : 'Paketi kur', 'secondary');
+    install.disabled = pluginBusy;
+    install.onclick = () => pluginAction(async () => {
+      await json('/api/plugins/install-catalog', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({plugin_id: plugin.id})
+      });
+      return plugin.installed ? 'Paket katalogdan yeniden kuruldu.' : 'Paket katalogdan kuruldu.';
+    });
+    buttons.append(install);
+    if (plugin.installed) {
+      const remove = element('button', 'Eklentiyi kaldır', 'secondary');
+      remove.disabled = pluginBusy;
+      remove.onclick = () => pluginAction(async () => {
+        await json('/api/plugins/uninstall', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({plugin_id: plugin.id})
+        });
+        return 'Eklenti kaldırıldı. Mevcut çalışma kopyası etkilenmez.';
+      });
+      buttons.append(remove);
+    }
+    actions.append(link, buttons);
+    card.append(actions);
+    $('plugin-cards').append(card);
   }
   refreshButton();
 }
@@ -259,10 +279,49 @@ async function pluginAction(action) {
   for(const button of $('plugin-cards').querySelectorAll('button')) button.disabled=true;
   try { $('plugin-status').textContent=await action(); }
   catch(e) { $('plugin-error').textContent=e.message; $('plugin-error').hidden=false; }
-  finally { pluginBusy=false; $('plugin-upload-button').disabled=false; await refreshPlugins().catch(e=>error(e.message)); }
+  finally {
+    pluginBusy = false;
+    $('plugin-upload-button').disabled = false;
+    await Promise.all([refreshPlugins().catch(e => error(e.message)), refreshPluginHistory()]);
+  }
 }
 $('plugin-upload-button').onclick=()=>$('plugin-file').click();
 $('plugin-file').onchange=(event)=>{ const selected=event.target.files[0]; if(selected) pluginAction(async()=>{await installBlob(selected); return 'Seçilen paket doğrulandı ve kuruldu.';}); event.target.value=''; };
+
+function showPlugins() {
+  view('plugins');
+  return refreshPluginHistory();
+}
+
+function installationSource(source) {
+  return {catalog: 'Yerel eklenti kataloğu', file_upload: 'Seçilen ZIP dosyası'}[source] || 'Kaynak kaydı yok';
+}
+
+async function refreshPluginHistory() {
+  const status = $('plugin-history-status');
+  const table = $('plugin-history-table');
+  const rows = $('plugin-history-rows');
+  try {
+    const { history } = await json('/api/plugins/history');
+    const actions = {install: 'Kuruldu', reinstall: 'Yeniden kuruldu', replace: 'Paket değişti'};
+    rows.replaceChildren(...history.map(item => {
+      const row = element('tr');
+      const time = element('td', benchmarkDate(item.installed_at));
+      const name = element('td', item.name);
+      name.append(element('small', actions[item.action], 'plugin-history-action'));
+      const hash = element('td');
+      hash.append(element('code', item.sha256, 'history-hash'));
+      row.append(time, name, element('td', `v${item.version}`), element('td', installationSource(item.source)), hash);
+      return row;
+    }));
+    table.hidden = history.length === 0;
+    status.textContent = history.length ? '' : 'Henüz kurulum kaydı yok. Geçmiş, bu özellik eklendikten sonraki kurulumlarla başlar.';
+  } catch (err) {
+    table.hidden = true;
+    status.textContent = `Kurulum geçmişi alınamadı. ${err.message}`;
+  }
+}
+
 async function runTrial(profile, documentData, {pluginId = 'hizlipdf.education', onUpdate} = {}) {
   const { run_id: runId } = await json('/api/runs', {
     method: 'POST',
@@ -573,6 +632,139 @@ $('run-control-btn').onclick = () => runComparison(true);
 $('presentation-control').onclick = () => { view('comparison'); $('run-control-btn').focus(); };
 $('presentation-ad').onclick = () => { view('comparison'); $('run-comparison-btn').focus(); };
 $('presentation-isolation').onclick = () => { view('isolation'); $('run-isolation-btn').focus(); };
+
+const quizClaims = [
+  {
+    id: 'catalog',
+    label: 'Belirli bir paket bu HızlıPDF kurulumuna katalogdan geldi.',
+    explanation: 'Kurulum kaydı yerel kataloğu, kurulan sürümü ve paket özetini birlikte gösterir.',
+    hint: 'Paketin kaynağı ve sürümü hangi işlemde kaydedilmiş?'
+  },
+  {
+    id: 'receiver',
+    label: 'Yerel alıcı bu çalışma sırasında bir deney isteğini kabul etti.',
+    explanation: 'Kabul kaydı yerel alıcıda oluştu ve deneyin çalışma kimliğini taşıyor.',
+    hint: 'Bu zaman ve çalışma kimliği hangi servis tarafından kaydedilmiş?'
+  },
+  {
+    id: 'model',
+    label: 'Modeldeki düğümün durumu, bağlantının açık veya kapalı olmasına bağlı.',
+    explanation: 'Üçüncü düğümün durumunu yalnızca seçilen bağlantıya göre model hesaplıyor.',
+    hint: 'Düğüm 2 ile 3 arasındaki bağlantıyı değiştirip olay metnini tekrar okuyun.'
+  }
+];
+
+function renderQuizAnswer(correctId) {
+  const answer = $(`quiz-${correctId}-answer`);
+  const field = element('fieldset', undefined, 'quiz-options');
+  const feedback = element('p', '', 'quiz-feedback');
+  feedback.setAttribute('role', 'status');
+  field.append(element('legend', 'Bu kayıt hangi iddiayı destekliyor?'));
+  const correct = quizClaims.find(claim => claim.id === correctId);
+  for (const claim of quizClaims) {
+    const option = element('label');
+    const radio = element('input');
+    radio.type = 'radio';
+    radio.name = `quiz-${correctId}-claim`;
+    radio.value = claim.id;
+    option.append(radio, element('span', claim.label));
+    field.append(option);
+  }
+  field.onchange = (event) => {
+    const matched = event.target.value === correctId;
+    feedback.dataset.result = matched ? 'correct' : 'retry';
+    feedback.textContent = matched ? `Doğru. ${correct.explanation}` : `Tekrar deneyin. ${correct.hint}`;
+  };
+  answer.replaceChildren(field, feedback);
+}
+
+function renderQuizCatalog(history) {
+  const record = $('quiz-catalog-record');
+  const latest = history.find(item => item.source === 'catalog');
+  if (!latest) {
+    const button = element('button', 'Eklentileri aç', 'secondary');
+    button.onclick = showPlugins;
+    record.replaceChildren(element('p', 'Henüz katalog teslim kaydı yok. Eklentiler ekranında Paketi kur veya Yeniden kur seçeneğini kullanın.'), button);
+    return;
+  }
+  record.replaceChildren(
+    element('strong', `${latest.name} · v${latest.version}`),
+    element('p', `${installationSource(latest.source)} · ${benchmarkDate(latest.installed_at)}`),
+    element('small', 'SHA-256'),
+    element('code', latest.sha256, 'history-hash')
+  );
+  renderQuizAnswer('catalog');
+}
+
+function renderQuizReceiver(receipt) {
+  const record = $('quiz-receiver-record');
+  if (!receipt) {
+    const button = element('button', 'Canlı karşılaştırmayı aç', 'secondary');
+    button.onclick = $('presentation-control').onclick;
+    record.replaceChildren(element('p', 'Tamamlanmış çalışmalarda alıcı kabul kaydı bulunamadı. Eğitim eklentisini A profilinde çalıştırın.'), button);
+    return;
+  }
+  const link = element('a', 'Çalışma raporunu aç ↗', 'text-link');
+  link.href = `/api/runs/${receipt.run_id}/report`;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  record.replaceChildren(
+    element('strong', receipt.kind === 'CONTENT' ? receipt.source : 'LAB_PING · Bağlantı testi'),
+    element('p', `Profil ${receipt.profile} · ${receipt.accepted_bytes} bayt · ${benchmarkDate(receipt.received_at)}`),
+    element('small', 'Çalışma kimliği'),
+    element('code', receipt.run_id, 'history-hash'),
+    link
+  );
+  renderQuizAnswer('receiver');
+}
+
+function renderQuizModel() {
+  const connected = $('quiz-model-link').checked;
+  const node = (name, affected) => {
+    const cell = element('div', undefined, 'quiz-node');
+    cell.dataset.affected = String(affected);
+    cell.append(element('strong', name), element('span', affected ? 'Etkilendi' : 'Başlangıçta'));
+    return cell;
+  };
+  $('quiz-topology').replaceChildren(node('Düğüm 1', true), element('span', '→', 'quiz-link'),
+    node('Düğüm 2', true), element('span', connected ? '→' : '×', 'quiz-link'), node('Düğüm 3', connected));
+  $('quiz-model-event').textContent = connected
+    ? 'Tur 2 · Düğüm 2 → Düğüm 3 · Modelde üçüncü düğüm etkilendi.'
+    : 'Tur 2 · Bağlantı kapalı · Üçüncü düğüm başlangıç durumunda kaldı.';
+}
+
+async function refreshQuiz() {
+  const refresh = $('quiz-refresh');
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  for (const id of ['catalog', 'receiver']) {
+    $(`quiz-${id}-record`).textContent = 'Kayıt aranıyor…';
+    $(`quiz-${id}-answer`).replaceChildren();
+  }
+  try {
+    await Promise.all([
+      json('/api/plugins/history').then(({history}) => renderQuizCatalog(history))
+        .catch(err => { $('quiz-catalog-record').textContent = `Kurulum kaydı alınamadı. ${err.message}`; }),
+      json('/api/presentation/receipt').then(({receipt}) => renderQuizReceiver(receipt))
+        .catch(err => { $('quiz-receiver-record').textContent = `Alıcı kaydı alınamadı. ${err.message}`; })
+    ]);
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+$('quiz-model-link').onchange = renderQuizModel;
+$('quiz-refresh').onclick = refreshQuiz;
+$('presentation-quiz').onclick = () => {
+  const quiz = $('evidence-quiz');
+  quiz.hidden = !quiz.hidden;
+  $('presentation-quiz').setAttribute('aria-expanded', String(!quiz.hidden));
+  if (quiz.hidden) return;
+  renderQuizModel();
+  renderQuizAnswer('model');
+  $('evidence-quiz-title').focus();
+  refreshQuiz();
+};
 
 async function refreshBenchmarkHistory(selected) {
   const list = $('benchmark-history-list');

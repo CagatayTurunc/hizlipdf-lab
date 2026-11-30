@@ -1,9 +1,11 @@
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -35,6 +37,43 @@ class PackageTests(unittest.TestCase):
             after_restart.uninstall("hizlipdf.normal")
             with self.assertRaises(ValueError):
                 after_restart.resolve("hizlipdf.normal")
+
+    def test_install_history_distinguishes_identical_packages_by_operation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = PluginStore(folder)
+            plugin_id = "hizlipdf.normal"
+            data = build_package(plugin_id)
+            store.path(plugin_id).write_bytes(data)
+            self.assertEqual(store.history(), [])
+
+            store.install_catalog(plugin_id)
+            store.install(data)
+            store.uninstall(plugin_id)
+
+            upload, catalog = PluginStore(folder).history()
+            self.assertEqual([upload["source"], catalog["source"]], ["file_upload", "catalog"])
+            self.assertEqual(upload["sha256"], catalog["sha256"])
+            self.assertEqual(upload["action"], "reinstall")
+            self.assertEqual(catalog["version"], definition(plugin_id)[0]["version"])
+
+    def test_failed_history_write_restores_the_installed_package(self):
+        original_replace = os.replace
+
+        def replace(source, destination):
+            if destination.suffix == ".json":
+                raise OSError("History unavailable")
+            original_replace(source, destination)
+
+        with tempfile.TemporaryDirectory() as folder:
+            plugin_id = "hizlipdf.normal"
+            store = PluginStore(folder)
+            manifest, pipeline = definition(plugin_id)
+            original = altered_package(manifest, pipeline)
+            store.path(plugin_id).write_bytes(original)
+            with patch("packages.os.replace", side_effect=replace), self.assertRaises(OSError):
+                store.install_catalog(plugin_id)
+            self.assertEqual(store.resolve(plugin_id)[1], original)
+            self.assertEqual(store.history(), [])
 
     def test_rejects_unapproved_steps_versions_and_traversal(self):
         manifest, pipeline = definition("hizlipdf.education")

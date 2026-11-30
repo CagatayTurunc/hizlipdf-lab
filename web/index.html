@@ -25,6 +25,17 @@
       <div id="plugin-error" class="error" role="alert" hidden></div>
       <p id="plugin-status" role="status" aria-live="polite" class="small-note"></p>
       <div id="plugin-cards" class="plugin-cards"></div>
+      <section class="card plugin-history" aria-labelledby="plugin-history-title">
+        <h2 id="plugin-history-title">Güncelleme geçmişi</h2>
+        <p class="small-note">SHA-256 eşleşmesi paket baytlarının aynı olduğunu gösterir. Kurulum kaynağı işlem sırasında ayrı kaydedilir.</p>
+        <p id="plugin-history-status" class="small-note" role="status"></p>
+        <div class="table-scroll" id="plugin-history-table" role="region" aria-label="Eklenti kurulum kayıtları" tabindex="0" hidden>
+          <table>
+            <thead><tr><th scope="col">Kurulum zamanı</th><th scope="col">Paket</th><th scope="col">Sürüm</th><th scope="col">Kaynak</th><th scope="col">SHA-256</th></tr></thead>
+            <tbody id="plugin-history-rows"></tbody>
+          </table>
+        </div>
+      </section>
       <div class="insight"><span>◈</span><div><strong>Belge seçimi ve süreç yetkisi farklıdır.</strong><p>Seçilen belge, kullanıcının verdiği görevdir. Eklentinin diğer dosyalara ve ağa erişimi ise Linux çalışma profiline bağlıdır. Paketin kurulması bu yetkileri otomatik olarak daraltmaz.</p></div></div>
       <p class="small-note">Paketler manifest ve bildirimsel işlem planı taşır. Keyfi Python/JavaScript kodu kurma desteklenmez. Kurulu paketler sunucu yeniden başlatıldığında korunur.</p>
     </section>
@@ -173,7 +184,7 @@
     </section>
     <section class="view" id="presentation-view" hidden>
       <h1>Sunum akışı</h1>
-      <p class="intro">Aynı belgeyle başlayın, iki Linux kısıtını canlı inceleyin ve ölçümleri kayıtlı deneyden açın.</p>
+      <p class="intro">Aynı belgeyle başlayın, iki Linux kısıtını canlı inceleyin ve sınıfla birlikte kanıtları yorumlayın.</p>
 
       <ol class="presentation-stages">
         <li class="card presentation-stage">
@@ -209,7 +220,46 @@
             <button class="primary" id="presentation-benchmark">Son kayıtlı deneyi aç <span aria-hidden="true">→</span></button>
           </div>
         </li>
+        <li class="card presentation-stage">
+          <div>
+            <h2>Bu kayıt hangi iddiayı destekliyor?</h2>
+            <p>Canlı deneyin ardından sınıfa üç kayıt gösterip her biri için bir iddia seçtirin.</p>
+          </div>
+          <div class="presentation-actions">
+            <button class="primary" id="presentation-quiz" aria-controls="evidence-quiz" aria-expanded="false">Kanıt sorularını aç <span aria-hidden="true">→</span></button>
+          </div>
+        </li>
       </ol>
+      <section id="evidence-quiz" aria-labelledby="evidence-quiz-title" hidden>
+        <div class="quiz-heading">
+          <h2 id="evidence-quiz-title" tabindex="-1">Kanıt seçimi</h2>
+          <button class="secondary" id="quiz-refresh">Kayıtları yenile</button>
+        </div>
+        <div class="quiz-cards">
+          <article class="card quiz-card" aria-labelledby="quiz-catalog-title">
+            <h3 id="quiz-catalog-title">Katalog teslim kaydı</h3>
+            <div id="quiz-catalog-record" class="quiz-record" aria-live="polite"></div>
+            <div id="quiz-catalog-answer"></div>
+          </article>
+          <article class="card quiz-card" aria-labelledby="quiz-receiver-title">
+            <h3 id="quiz-receiver-title">Gerçek alıcı kaydı</h3>
+            <div id="quiz-receiver-record" class="quiz-record" aria-live="polite"></div>
+            <div id="quiz-receiver-answer"></div>
+          </article>
+          <article class="card quiz-card quiz-model" aria-labelledby="quiz-model-title">
+            <h3 id="quiz-model-title">Üç düğümlü model</h3>
+            <p class="small-note">Simülasyon · Yalnızca ekrandaki düğüm durumları değişir.</p>
+            <div class="quiz-record">
+              <div class="quiz-model-controls">
+                <label><input type="checkbox" id="quiz-model-link" checked> Düğüm 2 ile 3 arasındaki bağlantı açık</label>
+              </div>
+              <div class="quiz-topology" id="quiz-topology"></div>
+              <p id="quiz-model-event" class="quiz-model-event" role="status"></p>
+            </div>
+            <div id="quiz-model-answer"></div>
+          </article>
+        </div>
+      </section>
     </section>
     <section class="view" id="benchmark-view" hidden>
       <div class="eyebrow">AKADEMİK DEĞERLENDİRME & BENCHMARK</div>

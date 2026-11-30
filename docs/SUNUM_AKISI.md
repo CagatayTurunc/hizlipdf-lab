@@ -29,3 +29,9 @@ Normal referans sütununda ek adım **Denenmedi** görünür. Eğitim sütununda
 **Sunum akışı → Son kayıtlı deneyi aç** üzerinden her profilin geçerli PDF sayısını ve alıcının kabul ettiği içerik medyanını gösterin. Isınma turları ölçüm özetinin dışında kalır. Süreleri medyan, minimum–maksimum aralığı ve örneklem sayısıyla sunun. A/D medyan farkı bu ortamda ve bu seride gözlemlenen toplam süre farkıdır.
 
 İstenirse bir profilin **Çalışma kayıtları** listesinden ilgili raporu açın veya seriyi tek JSON dosyası olarak indirin.
+
+## 4. Kanıt seçimi · 1–2 dakika
+
+**Eklentiler → Güncelleme geçmişi** ekranında sürüm, kurulum kaynağı ve paket SHA-256 özetini gösterin. **Paketi kur** ve **Yeniden kur** yerel katalog kaydı, **ZIP paketi seç ve kur** dosya yükleme kaydı oluşturur. Aynı ZIP her iki yoldan kurulduğunda özet aynı kalabilir. Geçmiş, bu özellik eklendikten sonraki kurulumlarla başlar.
+
+**Sunum akışı → Kanıt sorularını aç** üzerinden sınıftan her kayıt için bir iddia seçmesini isteyin. Katalog kartı son gerçek katalog kurulumunu, alıcı kartı tamamlanmış bir çalışmanın kabul kaydını gösterir. Bir kartta kayıt yoksa katalogdan bir paket kurun veya eğitim eklentisiyle Profil A’yı çalıştırın, ardından **Kayıtları yenile** düğmesine basın. Üçüncü kartta 2 ile 3 arasındaki bağlantıyı değiştirip ikinci turun sonucunu inceleyin. Düğüm durumları yalnızca paneldeki simülasyonda değişir.
